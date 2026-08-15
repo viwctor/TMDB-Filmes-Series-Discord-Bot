@@ -266,8 +266,8 @@ function getYear(item) {
 function getMediaLabel(item) {
   return (
     item.media_type === "movie"
-      ? "🎬 Filme"
-      : "📺 Série"
+      ? "Filme"
+      : "Série"
   );
 }
 
@@ -285,7 +285,7 @@ function formatRating(
   }
 
   return (
-    `⭐ ${voteAverage.toFixed(1)}/10`
+    `★ ${voteAverage.toFixed(1)}/10`
   );
 }
 
@@ -403,38 +403,21 @@ function buildEmbed(
     );
   }
 
-  /**
-   * Links.
+    /**
+   * IMDb link.
    */
-  const links = [];
-
   if (imdbUrl) {
-    links.push(
-      `[IMDb](${imdbUrl})`,
-    );
+    embed.addFields({
+      name:
+        "\u200B",
+
+      value:
+        `[Link para o IMDb](${imdbUrl})`,
+
+      inline:
+        false,
+    });
   }
-
-  links.push(
-    `[TMDB](${tmdbUrl})`,
-  );
-
-  embed.addFields({
-    name:
-      "🔗 Ver detalhes",
-
-    value:
-      links.join(
-        " • ",
-      ),
-
-    inline:
-      false,
-  });
-
-  embed.setFooter({
-    text:
-      "Ranking semanal • Dados: TMDB",
-  });
 
   return embed;
 }
@@ -499,13 +482,12 @@ async function sendWeeklyRanking(
       DISCORD_CHANNEL_ID,
     ),
 
-    {
-      body: {
-        content:
-          "## 🍿 Top 10 filmes e séries da semana\nOs títulos mais populares da semana:",
+    body: {
+  content:
+    "Os títulos mais populares da semana:",
 
-        embeds,
-      },
+  embeds,
+},
     },
   );
 
