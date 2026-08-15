@@ -477,17 +477,17 @@ async function sendWeeklyRanking(
     );
   }
 
-  await rest.post(
+    await rest.post(
     Routes.channelMessages(
       DISCORD_CHANNEL_ID,
     ),
+    {
+      body: {
+        content:
+          "Os títulos mais populares da semana:",
 
-    body: {
-  content:
-    "Os títulos mais populares da semana:",
-
-  embeds,
-},
+        embeds,
+      },
     },
   );
 
