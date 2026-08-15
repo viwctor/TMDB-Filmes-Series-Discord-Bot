@@ -47,9 +47,7 @@ const rest =
 /**
  * Basic TMDB request.
  */
-async function tmdbFetch(
-  path,
-) {
+async function tmdbFetch(path) {
   const response =
     await fetch(
       `${TMDB_BASE_URL}${path}`,
@@ -74,10 +72,7 @@ async function tmdbFetch(
 }
 
 /**
- * Return weekly trending movies + TV shows.
- *
- * /trending/all/week also includes people,
- * so we explicitly remove them.
+ * Weekly trending movies + TV shows.
  */
 async function getWeeklyTrending() {
   console.log(
@@ -99,10 +94,8 @@ async function getWeeklyTrending() {
   const media =
     results.filter(
       (item) =>
-        item.media_type ===
-          "movie" ||
-        item.media_type ===
-          "tv",
+        item.media_type === "movie" ||
+        item.media_type === "tv",
     );
 
   return media.slice(
@@ -112,29 +105,22 @@ async function getWeeklyTrending() {
 }
 
 /**
- * Get IMDb ID from TMDB.
+ * Get IMDb ID.
  */
-async function getExternalIds(
-  item,
-) {
+async function getExternalIds(item) {
   try {
-    const type =
-      item.media_type;
-
     const data =
       await tmdbFetch(
-        `/${type}/${item.id}/external_ids`,
+        `/${item.media_type}/${item.id}/external_ids`,
       );
 
     return {
       imdbId:
-        data.imdb_id ||
-        null,
+        data.imdb_id || null,
     };
   } catch (error) {
     console.warn(
       `⚠️ External IDs unavailable for ${item.id}`,
-      error,
     );
 
     return {
@@ -144,14 +130,80 @@ async function getExternalIds(
 }
 
 /**
- * Determine translated display title.
+ * Find the best available poster.
+ *
+ * Sometimes trending results don't contain
+ * poster_path, especially for TV shows.
+ *
+ * In that case, query the TMDB images endpoint.
  */
-function getTitle(
-  item,
-) {
+async function getBestPosterPath(item) {
+  /**
+   * Normal case.
+   */
+  if (item.poster_path) {
+    return item.poster_path;
+  }
+
+  console.log(
+    `🖼️ No poster in trending result for "${getTitle(item)}". Looking for fallback...`,
+  );
+
+  try {
+    const data =
+      await tmdbFetch(
+        `/${item.media_type}/${item.id}/images` +
+        "?include_image_language=pt-BR,pt,en,null",
+      );
+
+    const posters =
+      Array.isArray(
+        data.posters,
+      )
+        ? data.posters
+        : [];
+
+    if (posters.length > 0) {
+      console.log(
+        `✅ Fallback poster found for "${getTitle(item)}".`,
+      );
+
+      return (
+        posters[0].file_path ||
+        null
+      );
+    }
+  } catch (error) {
+    console.warn(
+      `⚠️ Could not load fallback poster for "${getTitle(item)}".`,
+    );
+  }
+
+  /**
+   * Final fallback:
+   * use backdrop if there really is no poster.
+   */
+  if (item.backdrop_path) {
+    console.log(
+      `ℹ️ Using backdrop fallback for "${getTitle(item)}".`,
+    );
+
+    return item.backdrop_path;
+  }
+
+  console.warn(
+    `⚠️ No image available for "${getTitle(item)}".`,
+  );
+
+  return null;
+}
+
+/**
+ * Portuguese display title.
+ */
+function getTitle(item) {
   if (
-    item.media_type ===
-    "movie"
+    item.media_type === "movie"
   ) {
     return (
       item.title ||
@@ -168,14 +220,11 @@ function getTitle(
 }
 
 /**
- * Determine original title.
+ * Original title.
  */
-function getOriginalTitle(
-  item,
-) {
+function getOriginalTitle(item) {
   if (
-    item.media_type ===
-    "movie"
+    item.media_type === "movie"
   ) {
     return (
       item.original_title ||
@@ -190,20 +239,16 @@ function getOriginalTitle(
 }
 
 /**
- * Year.
+ * Release year.
  */
-function getYear(
-  item,
-) {
+function getYear(item) {
   const date =
-    item.media_type ===
-    "movie"
+    item.media_type === "movie"
       ? item.release_date
       : item.first_air_date;
 
   if (
-    typeof date ===
-      "string" &&
+    typeof date === "string" &&
     date.length >= 4
   ) {
     return date.slice(
@@ -216,28 +261,24 @@ function getYear(
 }
 
 /**
- * Media label.
+ * Movie / TV label.
  */
-function getMediaLabel(
-  item,
-) {
+function getMediaLabel(item) {
   return (
-    item.media_type ===
-    "movie"
+    item.media_type === "movie"
       ? "🎬 Filme"
       : "📺 Série"
   );
 }
 
 /**
- * TMDB score.
+ * TMDB rating.
  */
 function formatRating(
   voteAverage,
 ) {
   if (
-    typeof voteAverage !==
-      "number" ||
+    typeof voteAverage !== "number" ||
     voteAverage <= 0
   ) {
     return "Sem nota";
@@ -250,31 +291,29 @@ function formatRating(
 
 /**
  * Build one Discord embed.
+ *
+ * Synopsis/description intentionally removed.
  */
 function buildEmbed(
   item,
   position,
   imdbId,
+  posterPath,
 ) {
   const title =
     getTitle(item);
 
   const originalTitle =
-    getOriginalTitle(
-      item,
-    );
+    getOriginalTitle(item);
 
   const year =
     getYear(item);
 
   const mediaLabel =
-    getMediaLabel(
-      item,
-    );
+    getMediaLabel(item);
 
   const tmdbUrl =
-    item.media_type ===
-    "movie"
+    item.media_type === "movie"
       ? `https://www.themoviedb.org/movie/${item.id}`
       : `https://www.themoviedb.org/tv/${item.id}`;
 
@@ -288,17 +327,24 @@ function buildEmbed(
       .setColor(
         0x01b4e4,
       )
+
+      /**
+       * Fire emoji removed.
+       */
       .setAuthor({
         name:
-          `🔥 #${position} mais popular da semana`,
+          `#${position} mais popular da semana`,
       })
+
       .setTitle(
         title,
       )
+
       .setURL(
         imdbUrl ||
           tmdbUrl,
       )
+
       .addFields(
         {
           name: "Tipo",
@@ -325,7 +371,7 @@ function buildEmbed(
       );
 
   /**
-   * Show original title only when useful.
+   * Original title only when different.
    */
   if (
     originalTitle &&
@@ -345,38 +391,20 @@ function buildEmbed(
   }
 
   /**
-   * Short synopsis.
+   * NO synopsis/description.
    */
-  if (
-    item.overview
-  ) {
-    const overview =
-      item.overview.length >
-      700
-        ? item.overview.slice(
-            0,
-            697,
-          ) + "..."
-        : item.overview;
-
-    embed.setDescription(
-      overview,
-    );
-  }
 
   /**
-   * Poster.
+   * Poster or fallback image.
    */
-  if (
-    item.poster_path
-  ) {
+  if (posterPath) {
     embed.setThumbnail(
-      `${TMDB_IMAGE_BASE}${item.poster_path}`,
+      `${TMDB_IMAGE_BASE}${posterPath}`,
     );
   }
 
   /**
-   * Useful links.
+   * Links.
    */
   const links = [];
 
@@ -412,7 +440,7 @@ function buildEmbed(
 }
 
 /**
- * Discord posting.
+ * Send weekly Top 10.
  */
 async function sendWeeklyRanking(
   items,
@@ -427,25 +455,36 @@ async function sendWeeklyRanking(
     const item =
       items[i];
 
-    const external =
-      await getExternalIds(
-        item,
-      );
+    /**
+     * IMDb ID and poster fallback
+     * can be loaded at the same time.
+     */
+    const [
+      external,
+      posterPath,
+    ] =
+      await Promise.all([
+        getExternalIds(
+          item,
+        ),
+
+        getBestPosterPath(
+          item,
+        ),
+      ]);
 
     const embed =
       buildEmbed(
         item,
         i + 1,
         external.imdbId,
+        posterPath,
       );
 
     embeds.push(
       embed.toJSON(),
     );
 
-    /**
-     * Small delay between TMDB requests.
-     */
     await new Promise(
       (resolve) =>
         setTimeout(
@@ -455,14 +494,11 @@ async function sendWeeklyRanking(
     );
   }
 
-  /**
-   * Discord permits up to 10 embeds
-   * in one message, exactly our target.
-   */
   await rest.post(
     Routes.channelMessages(
       DISCORD_CHANNEL_ID,
     ),
+
     {
       body: {
         content:
